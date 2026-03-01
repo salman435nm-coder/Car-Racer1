@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Unlimited Pro Car Racing – MHN Edition</title>
+    <!-- Dependencies -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-pink: #ff007f;
+            --neon-green: #39ff14;
+            --glass: rgba(0, 0, 0, 0.8);
+            --gold: #ffd700;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Orbitron', sans-serif; color: #fff; }
+        canvas { display: block; }
+
+        /* Localization Support */
+        .rtl { direction: rtl; font-family: 'Noto Sans Arabic', sans-serif !important; }
+
+        /* UI Containers */
+        .overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: radial-gradient(circle at center, #111 0%, #000 100%);
+            z-index: 100; transition: 0.5s;
+        }
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+
+        /* Cinematic Intro */
+        #intro-screen { background: #000; z-index: 200; }
+        .mhn-logo { font-size: 3.5rem; font-weight: 900; letter-spacing: 15px; color: var(--neon-blue); text-shadow: 0 0 30px var(--neon-blue); animation: introPulse 2s infinite; }
+        @keyframes introPulse { 0% { opacity: 0.2; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1); } 100% { opacity: 0.2; transform: scale(0.9); } }
+
+        /* Menu Styling */
+        .menu-card { background: var(--glass); padding: 40px; border: 2px solid var(--neon-blue); border-radius: 20px; text-align: center; min-width: 320px; box-shadow: 0 0 50px rgba(0, 243, 255, 0.2); }
+        h1 { font-size: 2.5rem; margin-bottom: 30px; text-transform: uppercase; letter-spacing: 3px; }
+        .btn {
+            background: none; border: 1px solid var(--neon-blue); color: #fff;
+            padding: 15px 40px; font-family: 'Orbitron'; font-size: 1.1rem; cursor: pointer;
+            margin: 10px; transition: 0.3s; width: 250px; clip-path: polygon(10% 0, 100% 0, 90% 100%, 0% 100%);
+        }
+        .btn:hover { background: var(--neon-blue); color: #000; box-shadow: 0 0 20px var(--neon-blue); }
+        .btn-green { border-color: var(--neon-green); color: var(--neon-green); }
+        .btn-pink { border-color: var(--neon-pink); color: var(--neon-pink); }
+
+        /* HUD - Game Controls */
+        #hud {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 50; display: flex; flex-direction: column; justify-content: space-between; padding: 20px;
+        }
+        .stats-top { display: flex; justify-content: space-between; width: 100%; }
+        .stat-box { background: var(--glass); padding: 10px 20px; border-left: 5px solid var(--neon-blue); font-size: 1.2rem; }
+        
+        /* Mobile Controls Visuals */
+        .controls-container {
+            position: absolute; bottom: 30px; width: 100%; display: flex;
+            justify-content: space-between; padding: 0 40px; pointer-events: auto;
+        }
+        .control-group { display: flex; gap: 20px; align-items: flex-end; }
+        .pedal {
+            width: 80px; height: 120px; background: rgba(255,255,255,0.1); border: 2px solid #555;
+            border-radius: 10px; display: flex; align-items: center; justify-content: center;
+            font-size: 12px; transition: 0.1s;
+        }
+        .pedal:active { transform: scale(0.9); background: #333; }
+        .accel { border-color: var(--neon-green); color: var(--neon-green); height: 140px; }
+        .brake { border-color: var(--neon-pink); color: var(--neon-pink); }
+        .nitro-btn { width: 60px; height: 60px; border-radius: 50%; background: var(--neon-pink); border: none; box-shadow: 0 0 15px var(--neon-pink); font-weight: bold; }
+
+        .steering-wheel-wrapper {
+            width: 180px; height: 180px; position: relative;
+        }
+        #steering-wheel-ui {
+            width: 100%; height: 100%; background: url('https://cdn-icons-png.flaticon.com/512/2610/2610360.png');
+            background-size: cover; filter: invert(1) drop-shadow(0 0 10px var(--neon-blue));
+            transition: transform 0.1s; pointer-events: auto; cursor: grab;
+        }
+
+        /* Shop Grid */
+        .shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-height: 400px; overflow-y: auto; padding: 10px; }
+        .car-item { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 10px; border: 1px solid #333; }
+        .car-item.selected { border-color: var(--gold); background: rgba(255, 215, 0, 0.1); }
+
+        /* Banner */
+        #banner {
+            position: fixed; top: 20%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 4rem; font-weight: 900; color: #fff; text-shadow: 0 0 30px var(--neon-pink);
+            z-index: 150; opacity: 0; transition: 0.5s; text-align: center;
+        }
+
+        /* Speedometer */
+        .speed-gauge { position: absolute; bottom: 30px; right: 40px; text-align: center; }
+        .speed-num { font-size: 4rem; font-weight: 900; color: var(--neon-blue); font-style: italic; line-height: 1; }
+    </style>
+</head>
+<body>
+
+    <!-- Cinematic Intro -->
+    <div id="intro-screen" class="overlay">
+        <div class="mhn-logo">MHN STUDIOS</div>
+        <div style="margin-top: 20px; color: #888; letter-spacing: 5px;">LOADING ASSETS...</div>
+    </div>
+
+    <!-- Start Menu -->
+    <div id="menu-screen" class="overlay hidden">
+        <div class="menu-card">
+            <h1>Unlimited Pro</h1>
+            <p id="high-score-text">HIGH SCORE: 0m</p>
+            <div style="margin: 20px 0;">
+                <button class="btn btn-green" onclick="startGame()" id="txt-play">START RACE</button>
+                <button class="btn" onclick="showScreen('garage-screen')" id="txt-garage">GARAGE</button>
+                <button class="btn" onclick="showScreen('settings-screen')" id="txt-settings">SETTINGS</button>
+                <button class="btn btn-pink" onclick="showScreen('about-screen')" id="txt-about">ABOUT</button>
+            </div>
+            <div style="color: var(--gold);">COINS: <span id="coin-count">0</span></div>
+        </div>
+    </div>
+
+    <!-- Garage Screen -->
+    <div id="garage-screen" class="overlay hidden">
+        <div class="menu-card" style="width: 80%;">
+            <h2 id="txt-garage-title">SELECT YOUR SUPERCAR</h2>
+            <div class="shop-grid" id="car-shop-list">
+                <!-- Cars dynamicly loaded -->
+            </div>
+            <button class="btn" onclick="showScreen('menu-screen')">BACK</button>
+        </div>
+    </div>
+
+    <!-- Settings Screen -->
+    <div id="settings-screen" class="overlay hidden">
+        <div class="menu-card">
+            <h2>SETTINGS</h2>
+            <div style="margin: 20px; text-align: left;">
+                <p>Graphics: <button class="btn" style="width:120px" onclick="togglePerf()" id="perf-btn">HIGH</button></p>
+                <p>Language: <button class="btn" style="width:120px" onclick="toggleLang()" id="lang-btn">ENGLISH</button></p>
+                <p>Shadows: <button class="btn" style="width:120px" onclick="toggleShadows()" id="shadow-btn">ON</button></p>
+            </div>
+            <button class="btn" onclick="showScreen('menu-screen')">SAVE</button>
+        </div>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+        <div class="stats-top">
+            <div class="stat-box"><span id="txt-hud-dist">DISTANCE</span>: <span id="val-dist">0</span>m</div>
+            <div class="stat-box"><span id="txt-hud-lvl">LEVEL</span>: <span id="val-lvl">1</span></div>
+            <div class="stat-box"><span id="txt-hud-coins">💰</span>: <span id="val-coins">0</span></div>
+        </div>
+
+        <div id="banner">LEVEL UP!</div>
+
+        <!-- Real Controls on Screen -->
+        <div class="controls-container">
+            <div class="control-group">
+                <div class="steering-wheel-wrapper">
+                    <div id="steering-wheel-ui"></div>
+                </div>
+            </div>
+            <div class="control-group">
+                <div class="pedal brake" id="ui-brake">BRAKE</div>
+                <button class="nitro-btn" id="ui-nitro">N</button>
+                <div class="pedal accel" id="ui-accel">GAS</div>
+            </div>
+        </div>
+
+        <div class="speed-gauge">
+            <div class="speed-num" id="val-speed">0</div>
+            <div style="color: var(--neon-blue); font-size: 0.8rem;">KM/H</div>
+            <div id="nitro-bar" style="width: 150px; height: 6px; background: #222; margin-top: 10px; border: 1px solid #444;">
+                <div id="nitro-fill" style="width: 100%; height: 100%; background: var(--neon-pink);"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: var(--neon-pink);">CRASHED!</h1>
+        <p id="final-stats"></p>
+        <button class="btn btn-green" onclick="location.reload()">RETRY</button>
+        <button class="btn" onclick="location.reload()">MENU</button>
+    </div>
+
+    <script>
+        /**
+         * MHN STUDIOS - AAA CAR RACING ENGINE
+         */
+
+        // --- GAME DATABASE ---
+        const CARS = [
+            { id: 0, name: "Viper RT", speed: 1.5, accel: 0.005, price: 0, color: 0x00f3ff, glb: 'https://raw.githubusercontent.com/mrdoob/three.js/master/examples/models/gltf/Ferrari.glb' },
+            { id: 1, name: "Neon Wraith", speed: 1.8, accel: 0.007, price: 2000, color: 0xff007f },
+            { id: 2, name: "Shadow King", speed: 2.2, accel: 0.01, price: 5000, color: 0x39ff14 },
+            { id: 3, name: "MHN Ultimate", speed: 3.0, accel: 0.02, price: 10000, color: 0xffd700 }
+        ];
+
+        const LEVEL_CONFIG = [
+            { d: 500, traffic: 3, rain: false, fog: 0.01 },
+            { d: 1200, traffic: 5, rain: false, fog: 0.015 },
+            { d: 2500, traffic: 7, rain: true, fog: 0.03 },
+            { d: 4000, traffic: 10, rain: true, fog: 0.05, night: true },
+            { d: 6000, traffic: 15, rain: true, fog: 0.06, night: true }
+        ];
+
+        const TRANSLATIONS = {
+            en: { play: "START RACE", garage: "GARAGE", settings: "SETTINGS", about: "ABOUT", dist: "DISTANCE", lvl: "LEVEL", shop_t: "SELECT YOUR SUPERCAR" },
+            ur: { play: "ریس شروع کریں", garage: "گیراج", settings: "ترتیبات", about: "معلومات", dist: "فاصلہ", lvl: "لیول", shop_t: "اپنی سپر کار منتخب کریں" }
+        };
+
+        // --- STATE MANAGEMENT ---
+        let state = {
+            lang: localStorage.getItem('mhn_lang') || 'en',
+            coins: parseInt(localStorage.getItem('mhn_coins')) || 0,
+            highscore: parseInt(localStorage.getItem('mhn_high')) || 0,
+            ownedCars: JSON.parse(localStorage.getItem('mhn_owned')) || [0],
+            selectedCar: parseInt(localStorage.getItem('mhn_selected')) || 0,
+            perfMode: false,
+            shadows: true,
+            active: false,
+            paused: false,
+            distance: 0,
+            level: 1,
+            speed: 0,
+            nitro: 100,
+            steering: 0,
+            isNight: false
+        };
+
+        // --- THREE.JS GLOBALS ---
+        let scene, camera, renderer, clock, playerCar, worldGroup, roadSegments = [], traffic = [], coins = [], rain;
+        let sunLight, ambientLight, headlights;
+        const loader = new THREE.GLTFLoader();
+        const keys = {};
+
+        // --- ENGINE CORE ---
+        function init() {
+            scene = new THREE.Scene();
+            worldGroup = new THREE.Group();
+            scene.add(worldGroup);
+
+            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 5, 12);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = state.shadows;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.body.appendChild(renderer.domElement);
+
+            clock = new THREE.Clock();
+
+            setupLights();
+            setupEnvironment();
+            loadPlayerCar();
+            setupRain();
+            
+            // Events
+            window.addEventListener('resize', onResize);
+            window.addEventListener('keydown', e => { keys[e.code] = true; if(e.code==='KeyP') togglePause(); });
+            window.addEventListener('keyup', e => keys[e.code] = false);
+            setupUIControls();
+
+            // Start Intro
+            setTimeout(() => {
+                document.getElementById('intro-screen').classList.add('hidden');
+                showScreen('menu-screen');
+                updateUIStrings();
+            }, 3000);
+
+            animate();
+        }
+
+        function setupLights() {
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+
+            sunLight = new THREE.DirectionalLight(0xffffff, 1);
+            sunLight.position.set(50, 100, 50);
+            sunLight.castShadow = true;
+            sunLight.shadow.camera.left = -50;
+            sunLight.shadow.camera.right = 50;
+            sunLight.shadow.camera.top = 50;
+            sunLight.shadow.camera.bottom = -50;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            scene.add(sunLight);
+        }
+
+        function setupEnvironment() {
+            // Infinite Road Segments
+            const roadGeo = new THREE.PlaneGeometry(22, 200);
+            const roadMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 });
+            
+            for(let i=0; i<3; i++) {
+                const road = new THREE.Mesh(roadGeo, roadMat);
+                road.rotation.x = -Math.PI/2;
+                road.position.z = -i * 200;
+                road.receiveShadow = true;
+                
+                // Road Marks
+                const lineGeo = new THREE.PlaneGeometry(0.5, 10);
+                const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+                for(let j=0; j<10; j++) {
+                    const line = new THREE.Mesh(lineGeo, lineMat);
+                    line.position.set(0, 0.02, -90 + (j*20));
+                    road.add(line);
+                }
+                worldGroup.add(road);
+                roadSegments.push(road);
+            }
+
+            // Neon Sidewalks
+            const sideGeo = new THREE.BoxGeometry(2, 0.5, 600);
+            const sideMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+            const leftSide = new THREE.Mesh(sideGeo, sideMat);
+            leftSide.position.set(-12, 0.25, -200);
+            worldGroup.add(leftSide);
+            const rightSide = leftSide.clone();
+            rightSide.position.x = 12;
+            worldGroup.add(rightSide);
+        }
+
+        function loadPlayerCar() {
+            if(playerCar) worldGroup.remove(playerCar);
+            
+            const carData = CARS[state.selectedCar];
+            playerCar = new THREE.Group();
+            
+            // For stability in this single-file demo, we use a high-detail procedural body
+            // but we add Headlights and Exhaust for AAA feel
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(2.2, 0.8, 4.5),
+                new THREE.MeshStandardMaterial({ color: carData.color, metalness: 0.9, roughness: 0.1 })
+            );
+            body.position.y = 0.6;
+            body.castShadow = true;
+            playerCar.add(body);
+
+            // Roof
+            const roof = new THREE.Mesh(
+                new THREE.BoxGeometry(1.8, 0.5, 2.2),
+                new THREE.MeshStandardMaterial({ color: 0x000000 })
+            );
+            roof.position.set(0, 1.2, 0.2);
+            playerCar.add(roof);
+
+            // Headlights
+            const headLamp = new THREE.SpotLight(0xffffff, 0, 50, 0.4, 0.5);
+            headLamp.position.set(0, 0.5, -2.2);
+            headLamp.target.position.set(0, 0, -10);
+            playerCar.add(headLamp);
+            playerCar.add(headLamp.target);
+            playerCar.headLamp = headLamp;
+
+            worldGroup.add(playerCar);
+        }
+
+        function setupRain() {
+            const rainGeo = new THREE.BufferGeometry();
+            const rainCount = 3000;
+            const pos = new Float32Array(rainCount * 3);
+            for(let i=0; i<rainCount*3; i++) pos[i] = (Math.random()-0.5) * 100;
+            rainGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0xaaaaaa, size: 0.1, transparent: true }));
+            rain.visible = false;
+            scene.add(rain);
+        }
+
+        // --- GAME LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            if(state.active && !state.paused) {
+                updatePhysics(delta);
+                updateEnvironment(delta);
+                checkCollisions();
+            } else if(!state.active) {
+                worldGroup.rotation.y += 0.005; // Idle rotation
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function updatePhysics(delta) {
+            const carData = CARS[state.selectedCar];
+
+            // Acceleration
+            if(keys['ArrowUp'] || keys['Accel']) {
+                state.speed = Math.min(state.speed + carData.accel, carData.speed);
+            } else if(keys['ArrowDown'] || keys['Brake']) {
+                state.speed = Math.max(state.speed - carData.accel * 3, 0);
+            } else {
+                state.speed *= 0.98; // Friction
+            }
+
+            // Nitro
+            if(keys['Space'] || keys['Nitro']) {
+                if(state.nitro > 0) {
+                    state.speed += 0.02;
+                    state.nitro -= 0.5;
+                    camera.fov = THREE.MathUtils.lerp(camera.fov, 85, 0.1);
+                }
+            } else {
+                state.nitro = Math.min(state.nitro + 0.1, 100);
+                camera.fov = THREE.MathUtils.lerp(camera.fov, 70, 0.1);
+            }
+            camera.updateProjectionMatrix();
+
+            // Steering
+            let targetSteer = 0;
+            if(keys['ArrowLeft']) targetSteer = 0.1;
+            if(keys['ArrowRight']) targetSteer = -0.1;
+            if(keys['UI_Steer']) targetSteer = -state.steering * 0.15;
+
+            state.steering = THREE.MathUtils.lerp(state.steering, targetSteer, 0.1);
+            playerCar.position.x += state.steering * (state.speed * 5);
+            playerCar.position.x = THREE.MathUtils.clamp(playerCar.position.x, -9, 9);
+            
+            playerCar.rotation.y = state.steering * 4;
+            playerCar.rotation.z = -state.steering * 5;
+
+            // Distance
+            state.distance += state.speed * 10;
+            updateHUD();
+            checkLevelProgress();
+
+            // Camera follow
+            camera.position.x = THREE.MathUtils.lerp(camera.position.x, playerCar.position.x * 0.8, 0.1);
+            camera.lookAt(playerCar.position.x, 2, playerCar.position.z - 10);
+        }
+
+        function updateEnvironment(delta) {
+            // Move Road
+            roadSegments.forEach(road => {
+                road.position.z += state.speed * 60 * delta;
+                if(road.position.z > 200) road.position.z -= 600;
+            });
+
+            // Traffic
+            if(Math.random() < 0.02 && traffic.length < 15) spawnTraffic();
+            traffic.forEach((t, i) => {
+                t.position.z += state.speed * 40 * delta;
+                if(t.position.z > 20) { scene.remove(t); traffic.splice(i, 1); }
+            });
+
+            // Coins
+            if(Math.random() < 0.01) spawnCoin();
+            coins.forEach((c, i) => {
+                c.position.z += state.speed * 60 * delta;
+                c.rotation.y += 0.1;
+                if(c.position.z > 20) { scene.remove(c); coins.splice(i, 1); }
+            });
+
+            // Rain Effect
+            if(rain.visible) {
+                const pos = rain.geometry.attributes.position.array;
+                for(let i=1; i<pos.length; i+=3) {
+                    pos[i] -= 1;
+                    if(pos[i] < -10) pos[i] = 50;
+                }
+                rain.geometry.attributes.position.needsUpdate = true;
+            }
+        }
+
+        function spawnTraffic() {
+            const t = new THREE.Mesh(
+                new THREE.BoxGeometry(2, 1, 4),
+                new THREE.MeshStandardMaterial({ color: 0x333333 })
+            );
+            t.position.set((Math.random()-0.5)*18, 0.5, -150);
+            scene.add(t);
+            traffic.push(t);
+        }
+
+        function spawnCoin() {
+            const c = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.5, 0.5, 0.2, 16),
+                new THREE.MeshBasicMaterial({ color: 0xffd700 })
+            );
+            c.rotation.x = Math.PI/2;
+            c.position.set((Math.random()-0.5)*18, 1, -150);
+            scene.add(c);
+            coins.push(c);
+        }
+
+        function checkCollisions() {
+            traffic.forEach(t => {
+                if(playerCar.position.distanceTo(t.position) < 2.5) triggerGameOver();
+            });
+            coins.forEach((c, i) => {
+                if(playerCar.position.distanceTo(c.position) < 2) {
+                    state.coins += 50;
+                    scene.remove(c);
+                    coins.splice(i, 1);
+                }
+            });
+        }
+
+        function checkLevelProgress() {
+            const config = LEVEL_CONFIG[state.level-1] || { d: Infinity };
+            if(state.distance > config.d) {
+                state.level++;
+                showBanner(`LEVEL ${state.level}`);
+                applyLevelWeather();
+            }
+        }
+
+        function applyLevelWeather() {
+            const config = LEVEL_CONFIG[Math.min(state.level-1, 4)];
+            rain.visible = config.rain;
+            scene.fog = new THREE.FogExp2(0x000000, config.fog);
+            if(config.night) toggleNight(true);
+        }
+
+        // --- UI HANDLERS ---
+        function startGame() {
+            state.active = true;
+            state.distance = 0;
+            state.speed = 0;
+            state.level = 1;
+            worldGroup.rotation.y = 0;
+            showScreen('hud');
+            applyLevelWeather();
+        }
+
+        function triggerGameOver() {
+            state.active = false;
+            showScreen('game-over-screen');
+            document.getElementById('final-stats').innerText = `Distance: ${Math.floor(state.distance)}m | Coins: ${state.coins}`;
+            if(state.distance > state.highscore) {
+                state.highscore = Math.floor(state.distance);
+                localStorage.setItem('mhn_high', state.highscore);
+            }
+            localStorage.setItem('mhn_coins', state.coins);
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.overlay, #hud').forEach(s => s.classList.add('hidden'));
+            const el = document.getElementById(id);
+            if(el) el.classList.remove('hidden');
+            if(id === 'menu-screen') {
+                document.getElementById('high-score-text').innerText = `HIGH SCORE: ${state.highscore}m`;
+                document.getElementById('coin-count').innerText = state.coins;
+            }
+            if(id === 'garage-screen') renderGarage();
+        }
+
+        function setupUIControls() {
+            const setup = (id, key) => {
+                const el = document.getElementById(id);
+                el.onmousedown = el.ontouchstart = (e) => { e.preventDefault(); keys[key] = true; };
+                el.onmouseup = el.ontouchend = (e) => { e.preventDefault(); keys[key] = false; };
+            };
+            setup('ui-accel', 'Accel');
+            setup('ui-brake', 'Brake');
+            setup('ui-nitro', 'Nitro');
+
+            // Steering wheel drag
+            const wheel = document.getElementById('steering-wheel-ui');
+            let isDragging = false;
+            const handleSteer = (clientX) => {
+                const rect = wheel.getBoundingClientRect();
+                const center = rect.left + rect.width/2;
+                const val = (clientX - center) / 80;
+                state.steering = THREE.MathUtils.clamp(val, -1, 1);
+                wheel.style.transform = `rotate(${state.steering * 90}deg)`;
+                keys['UI_Steer'] = true;
+            };
+
+            wheel.onmousedown = wheel.ontouchstart = () => isDragging = true;
+            window.onmousemove = (e) => isDragging && handleSteer(e.clientX);
+            window.ontouchmove = (e) => isDragging && handleSteer(e.touches[0].clientX);
+            window.onmouseup = window.ontouchend = () => { isDragging = false; keys['UI_Steer'] = false; wheel.style.transform = `rotate(0deg)`; };
+        }
+
+        function renderGarage() {
+            const list = document.getElementById('car-shop-list');
+            list.innerHTML = '';
+            CARS.forEach(car => {
+                const owned = state.ownedCars.includes(car.id);
+                const selected = state.selectedCar === car.id;
+                const div = document.createElement('div');
+                div.className = `car-item ${selected ? 'selected' : ''}`;
+                div.innerHTML = `
+                    <h3>${car.name}</h3>
+                    <p>Speed: ${car.speed}x</p>
+                    <button class="btn" style="width:100%; font-size:0.8rem" onclick="buyCar(${car.id})">
+                        ${owned ? (selected ? 'SELECTED' : 'SELECT') : 'BUY ' + car.price}
+                    </button>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function buyCar(id) {
+            const car = CARS[id];
+            if(state.ownedCars.includes(id)) {
+                state.selectedCar = id;
+            } else if(state.coins >= car.price) {
+                state.coins -= car.price;
+                state.ownedCars.push(id);
+                state.selectedCar = id;
+            }
+            localStorage.setItem('mhn_selected', state.selectedCar);
+            localStorage.setItem('mhn_owned', JSON.stringify(state.ownedCars));
+            localStorage.setItem('mhn_coins', state.coins);
+            loadPlayerCar();
+            renderGarage();
+        }
+
+        function updateHUD() {
+            document.getElementById('val-dist').innerText = Math.floor(state.distance);
+            document.getElementById('val-lvl').innerText = state.level;
+            document.getElementById('val-coins').innerText = state.coins;
+            document.getElementById('val-speed').innerText = Math.floor(state.speed * 160);
+            document.getElementById('nitro-fill').style.width = state.nitro + '%';
+        }
+
+        function showBanner(txt) {
+            const b = document.getElementById('banner');
+            b.innerText = txt;
+            b.style.opacity = 1;
+            setTimeout(() => b.style.opacity = 0, 2000);
+        }
+
+        function toggleNight(force) {
+            state.isNight = force !== undefined ? force : !state.isNight;
+            sunLight.intensity = state.isNight ? 0.05 : 1;
+            ambientLight.intensity = state.isNight ? 0.1 : 0.5;
+            playerCar.headLamp.intensity = state.isNight ? 2 : 0;
+            renderer.setClearColor(state.isNight ? 0x000005 : 0x000000);
+        }
+
+        function toggleLang() {
+            state.lang = state.lang === 'en' ? 'ur' : 'en';
+            localStorage.setItem('mhn_lang', state.lang);
+            updateUIStrings();
+        }
+
+        function updateUIStrings() {
+            const l = TRANSLATIONS[state.lang];
+            document.getElementById('txt-play').innerText = l.play;
+            document.getElementById('txt-garage').innerText = l.garage;
+            document.getElementById('txt-settings').innerText = l.settings;
+            document.getElementById('txt-about').innerText = l.about;
+            document.getElementById('txt-hud-dist').innerText = l.dist;
+            document.getElementById('txt-hud-lvl').innerText = l.lvl;
+            document.getElementById('txt-garage-title').innerText = l.shop_t;
+            document.getElementById('lang-btn').innerText = state.lang.toUpperCase();
+            document.body.classList.toggle('rtl', state.lang === 'ur');
+        }
+
+        function togglePerf() {
+            state.perfMode = !state.perfMode;
+            renderer.setPixelRatio(state.perfMode ? 1 : Math.min(window.devicePixelRatio, 2));
+            document.getElementById('perf-btn').innerText = state.perfMode ? "LOW" : "HIGH";
+        }
+
+        function toggleShadows() {
+            state.shadows = !state.shadows;
+            renderer.shadowMap.enabled = state.shadows;
+            document.getElementById('shadow-btn').innerText = state.shadows ? "ON" : "OFF";
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- BOOT ---
+        init();
+
+    </script>
+</body>
+</html>
